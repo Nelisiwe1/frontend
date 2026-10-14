@@ -1,70 +1,107 @@
-# Getting Started with Create React App
+# Smart Queue Management System
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A live queue system for student services. Students take a ticket on their phone and are told when it's
+their turn; staff call people up from a console; a "Now serving" screen shows calls in the waiting area;
+admins see the day's analytics and manage counters and staff accounts.
 
-## Available Scripts
+## What's inside
 
-In the project directory, you can run:
+| Folder | What it is |
+| --- | --- |
+| `src/` | React app (the four screens below) |
+| `server/` | Node.js API: Express + Socket.IO + MongoDB |
 
-### `npm start`
+### Screens
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Each screen has its own address, so you can bookmark it or open it on a TV.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+- **Get a ticket** (`/#/student`) — choose a service, enter your name (and optionally a student number), get
+  a ticket like `R-007` with a QR code. The page shows how many people are ahead, an estimated wait, and
+  alerts you (sound, vibration, browser notification) when you're called. You can leave the queue.
+- **Now serving** (`/#/display`) — big-screen board with every counter's current tickets and who's next.
+  Flashes each new call; turn on announcements to chime and read the ticket out loud.
+- **Staff** (`/#/staff`) — sign in, pick your counter and desk, then **Call next**. Mark the person
+  *Complete*, *Call again* or *No-show*, remove someone from the line, or put a missed ticket back at the front.
+- **Admin** (`/#/admin`) — analytics for any day (tickets issued and served, average and longest wait,
+  average service time, tickets per hour, per counter and per staff member), plus managing service
+  counters, staff accounts and your own password.
 
-### `npm test`
+### How the queue works
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+- Each service counter has its own queue and prefix (Registration → `R-001`, Finance → `F-001`, …).
+  Numbers restart at 1 every day.
+- Ticket states: **waiting → being served → completed**, or **missed** (no-show) / **cancelled** (student left).
+- *Call next* finishes whoever that staff member is serving and calls the next person in line.
+  Several staff can serve the same counter from different desks.
+- A student number can only hold one active ticket per queue.
+- Wait estimates use the counter's average service time today (3 minutes until there's data).
+- The public screens only show ticket codes; names are only visible to signed-in staff and to the
+  student who owns the ticket.
 
-### `npm run build`
+## Running it
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+You need **Node.js 18+** and **MongoDB** (installed locally, or a free MongoDB Atlas cluster).
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+### 1. Start the server
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+```bash
+cd server
+npm install
+cp .env.example .env      # then edit .env (see below)
+npm start
+```
 
-### `npm run eject`
+On the first start it creates an admin account and three starter counters (Registration, Finance,
+Student Support). The default login is **admin / admin123** unless you set `ADMIN_PASSWORD` in `.env` —
+sign in and change it under *Admin → My account*.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+Settings in `server/.env`:
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+| Setting | Meaning |
+| --- | --- |
+| `MONGO_URI` | MongoDB connection string |
+| `JWT_SECRET` | Long random string used to sign logins — **change this** |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | First admin account (only used if no admin exists) |
+| `CLIENT_ORIGIN` | Address of the React app, e.g. `http://localhost:3000` (comma-separate several) |
+| `DEFAULT_SERVICE_MINUTES` | Wait estimate per person before the counter has data |
+| `TZ` | Time zone for the daily number reset, e.g. `Africa/Johannesburg` |
+| `PORT` | Server port (default 4000) |
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+### 2. Start the app
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+In the project root:
 
-## Learn More
+```bash
+npm install
+npm start
+```
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+It opens on http://localhost:3000 and talks to the server at http://localhost:4000. To use a different
+server address, set `REACT_APP_API_URL` (for example in a `.env` file in the project root) before
+`npm start` / `npm run build`.
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+**Using phones on the same Wi-Fi:** start the app, then on the phone open `http://<your-computer's-IP>:3000`.
+Set `REACT_APP_API_URL=http://<your-computer's-IP>:4000` and add that app address to `CLIENT_ORIGIN`.
 
-### Code Splitting
+### Tests
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+```bash
+npm test                 # React app
+cd server && npm test    # API — needs MongoDB running; uses the smartqueue_test database
+```
 
-### Analyzing the Bundle Size
+Point the API tests at another database with `MONGO_TEST_URI`.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+## API reference
 
-### Making a Progressive Web App
+Public: `GET /counters`, `GET /queue`, `POST /tickets`, `GET /tickets/:id`, `POST /tickets/:id/cancel`,
+`POST /auth/login`.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+Staff (Bearer token): `GET /staff/counters/:id/tickets`, `POST /counters/:id/call-next`,
+`PUT /tickets/:id/complete`, `PUT /tickets/:id/skip`, `POST /tickets/:id/recall`,
+`POST /tickets/:id/requeue`, `GET /auth/me`, `POST /auth/change-password`.
 
-### Advanced Configuration
+Admin: `GET /stats?day=YYYY-MM-DD`, `POST/PUT/DELETE /counters/:id`, `GET/POST/PUT/DELETE /users/:id`.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Socket.IO events: `queueUpdate` (something changed — refetch) and `ticketCalled`
+(`{ ticketId, code, counterName, desk }`).
