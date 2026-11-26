@@ -55,6 +55,11 @@ On the first start it creates an admin account and three starter counters (Regis
 Student Support). The default login is **admin / admin123** unless you set `ADMIN_PASSWORD` in `.env` —
 sign in and change it under *Admin → My account*.
 
+Students can create an account from the Account tab. Staff self-registration requires the private
+`STAFF_SIGNUP_CODE` set by an administrator. Password reset emails use Resend; configure `RESEND_API_KEY`,
+`EMAIL_FROM`, and `APP_URL` in `server/.env`. Set `ADMIN_EMAIL` when initializing the admin account,
+and add recovery emails to staff accounts created in the admin panel.
+
 Settings in `server/.env`:
 
 | Setting | Meaning |
@@ -62,6 +67,10 @@ Settings in `server/.env`:
 | `MONGO_URI` | MongoDB connection string |
 | `JWT_SECRET` | Long random string used to sign logins — **change this** |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | First admin account (only used if no admin exists) |
+| `ADMIN_EMAIL` | Recovery email for the first admin account |
+| `STAFF_SIGNUP_CODE` | Private code required for staff self-registration |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Resend email delivery credentials and sender |
+| `APP_URL` | Frontend origin used to build password reset links |
 | `CLIENT_ORIGIN` | Address of the React app, e.g. `http://localhost:3000` (comma-separate several) |
 | `DEFAULT_SERVICE_MINUTES` | Wait estimate per person before the counter has data |
 | `TZ` | Time zone for the daily number reset, e.g. `Africa/Johannesburg` |

@@ -14,6 +14,7 @@ async function seed() {
     const password = process.env.ADMIN_PASSWORD || "admin123";
     await User.create({
       username,
+      email: process.env.ADMIN_EMAIL || undefined,
       displayName: "Administrator",
       passwordHash: await hashPassword(password),
       role: "admin",

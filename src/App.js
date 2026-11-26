@@ -3,6 +3,7 @@ import StudentDashboard from "./StudentDashboard";
 import StaffDashboard from "./StaffDashboard";
 import AdminPanel from "./AdminPanel";
 import DisplayBoard from "./DisplayBoard";
+import AccountPage, { ResetPasswordPage } from "./AccountPage";
 import { useConnected } from "./socket";
 import "./App.css";
 
@@ -11,11 +12,13 @@ const VIEWS = {
   display: { label: "Now serving", Component: DisplayBoard },
   staff: { label: "Staff", Component: StaffDashboard },
   admin: { label: "Admin", Component: AdminPanel },
+  account: { label: "Account", Component: AccountPage },
+  "reset-password": { label: "Reset password", Component: ResetPasswordPage, hidden: true },
 };
 
 // Each screen has its own address (e.g. #/display) so it can be bookmarked or opened on a TV.
 const viewFromHash = () => {
-  const v = window.location.hash.replace(/^#\/?/, "");
+  const v = window.location.hash.replace(/^#\/?/, "").split("?")[0];
   return VIEWS[v] ? v : "student";
 };
 
@@ -39,7 +42,7 @@ export default function App() {
           <span>Smart Queue</span>
         </a>
         <nav className="tabs">
-          {Object.entries(VIEWS).map(([id, { label }]) => (
+          {Object.entries(VIEWS).filter(([, item]) => !item.hidden).map(([id, { label }]) => (
             <a key={id} href={`#/${id}`} className={view === id ? "active" : ""}>
               {label}
             </a>

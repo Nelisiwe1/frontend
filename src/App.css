@@ -526,6 +526,20 @@ legend {
   margin: 24px auto;
 }
 
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.auth-links a {
+  color: var(--primary);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
 .ticket {
   text-align: center;
 }

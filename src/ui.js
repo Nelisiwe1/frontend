@@ -154,6 +154,10 @@ export function LoginForm({ title, subtitle }) {
       <button className="btn btn-primary btn-block" disabled={busy}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
+      <div className="auth-links">
+        <a href="#/account">Create account</a>
+        <a href="#/account">Forgot password?</a>
+      </div>
     </form>
   );
 }

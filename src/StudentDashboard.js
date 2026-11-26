@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
-import { api, errorMessage, storage } from "./api";
+import { api, errorMessage, storage, getSession } from "./api";
 import { useLiveData, useSocketEvent } from "./socket";
 import { ErrorBanner, Notice, StatusBadge, chime, formatMinutes, formatTime } from "./ui";
 
@@ -33,7 +33,8 @@ export default function StudentDashboard() {
 
 function BookTicket({ onBooked }) {
   const saved = storage.get(DETAILS_KEY, {});
-  const [name, setName] = useState(saved.name || "");
+  const account = getSession()?.user;
+  const [name, setName] = useState(saved.name || (account?.role === "student" ? account.displayName : "") || "");
   const [studentNumber, setStudentNumber] = useState(saved.studentNumber || "");
   const [counterId, setCounterId] = useState("");
   const [error, setError] = useState(null);

@@ -1,5 +1,6 @@
 const express = require("express");
 const mongoose = require("mongoose");
+const crypto = require("crypto");
 const { Counter, Ticket, User } = require("./models");
 const { signToken, requireRole, hashPassword, checkPassword } = require("./auth");
 const { today, nextNumber, formatCode, describeTicket, publicQueue } = require("./queue");
@@ -21,6 +22,7 @@ module.exports = function buildRoutes(io) {
   const r = express.Router();
   const staff = requireRole("staff", "admin");
   const admin = requireRole("admin");
+  const signedIn = requireRole();
 
   const broadcast = (extra) => io.emit("queueUpdate", extra || {});
 
@@ -55,11 +57,93 @@ module.exports = function buildRoutes(io) {
     })
   );
 
+  r.post(
+    "/auth/signup",
+    wrap(async (req, res) => {
+      const username = clean(req.body.username, 40).toLowerCase();
+      const email = clean(req.body.email, 254).toLowerCase();
+      const displayName = clean(req.body.displayName, 60);
+      const password = typeof req.body.password === "string" ? req.body.password : "";
+      const role = req.body.role === "staff" ? "staff" : "student";
+      if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
+        throw new HttpError(400, "Username must be 3+ characters: letters, numbers, . _ -");
+      }
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
+      if (!displayName) throw new HttpError(400, "Please enter your name.");
+      if (password.length < 8) throw new HttpError(400, "Password must be at least 8 characters.");
+      if (role === "staff" && (!process.env.STAFF_SIGNUP_CODE || req.body.inviteCode !== process.env.STAFF_SIGNUP_CODE)) {
+        throw new HttpError(403, "A valid staff invite code is required.");
+      }
+      if (await User.findOne({ $or: [{ username }, { email }] })) {
+        throw new HttpError(409, "That username or email is already registered.");
+      }
+      const user = await User.create({ username, email, displayName, passwordHash: await hashPassword(password), role });
+      res.status(201).json({ token: signToken(user), user: user.toPublic() });
+    })
+  );
+
+  r.post(
+    "/auth/forgot-password",
+    wrap(async (req, res) => {
+      const email = clean(req.body.email, 254).toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
+      if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+        throw new HttpError(503, "Password reset email is not configured. Ask an administrator to configure email delivery.");
+      }
+      const user = await User.findOne({ email });
+      const generic = { message: "If an account uses that email, a password reset link will be sent." };
+      if (!user) return res.json(generic);
+      const token = crypto.randomBytes(32).toString("hex");
+      user.passwordResetTokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      user.passwordResetExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+      await user.save();
+      const appUrl = (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+      const resetUrl = `${appUrl}/#/reset-password?token=${encodeURIComponent(token)}`;
+      try {
+        const mail = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: process.env.EMAIL_FROM,
+            to: [user.email],
+            subject: "Reset your Smart Queue password",
+            text: `Use this link within 30 minutes to reset your password: ${resetUrl}`,
+            html: `<p>Use this link within 30 minutes to reset your Smart Queue password:</p><p><a href="${resetUrl}">Reset password</a></p>`,
+          }),
+        });
+        if (!mail.ok) throw new Error(`Email service returned ${mail.status}`);
+      } catch (err) {
+        user.passwordResetTokenHash = undefined;
+        user.passwordResetExpiresAt = undefined;
+        await user.save();
+        console.error("Password reset email delivery failed:", err.message);
+      }
+      res.json(generic);
+    })
+  );
+
+  r.post(
+    "/auth/reset-password",
+    wrap(async (req, res) => {
+      const token = typeof req.body.token === "string" ? req.body.token : "";
+      const password = typeof req.body.password === "string" ? req.body.password : "";
+      if (password.length < 8) throw new HttpError(400, "Password must be at least 8 characters.");
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      const user = await User.findOne({ passwordResetTokenHash: tokenHash, passwordResetExpiresAt: { $gt: new Date() } });
+      if (!user) throw new HttpError(400, "This reset link is invalid or has expired. Request a new one.");
+      user.passwordHash = await hashPassword(password);
+      user.passwordResetTokenHash = undefined;
+      user.passwordResetExpiresAt = undefined;
+      await user.save();
+      res.json({ ok: true });
+    })
+  );
+
   r.get("/auth/me", staff, (req, res) => res.json({ user: req.user.toPublic() }));
 
   r.post(
     "/auth/change-password",
-    staff,
+    signedIn,
     wrap(async (req, res) => {
       const { currentPassword, newPassword } = req.body;
       if (!(await checkPassword(currentPassword || "", req.user.passwordHash))) {
@@ -71,6 +155,19 @@ module.exports = function buildRoutes(io) {
       req.user.passwordHash = await hashPassword(newPassword);
       await req.user.save();
       res.json({ ok: true });
+    })
+  );
+
+  r.post(
+    "/auth/change-email",
+    signedIn,
+    wrap(async (req, res) => {
+      const email = clean(req.body.email, 254).toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
+      if (await User.exists({ email, _id: { $ne: req.user._id } })) throw new HttpError(409, "That email is already registered.");
+      req.user.email = email;
+      await req.user.save();
+      res.json({ user: req.user.toPublic() });
     })
   );
 
@@ -333,7 +430,9 @@ module.exports = function buildRoutes(io) {
   r.get(
     "/users",
     admin,
-    wrap(async (req, res) => res.json((await User.find().sort({ username: 1 })).map((u) => u.toPublic())))
+    wrap(async (req, res) =>
+      res.json((await User.find({ role: { $in: ["staff", "admin"] } }).sort({ username: 1 })).map((u) => u.toPublic()))
+    )
   );
 
   r.post(
@@ -341,15 +440,18 @@ module.exports = function buildRoutes(io) {
     admin,
     wrap(async (req, res) => {
       const username = clean(req.body.username, 40).toLowerCase();
+      const email = clean(req.body.email, 254).toLowerCase();
       const password = typeof req.body.password === "string" ? req.body.password : "";
       const role = req.body.role === "admin" ? "admin" : "staff";
       if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
         throw new HttpError(400, "Username must be 3+ characters: letters, numbers, . _ -");
       }
       if (password.length < 6) throw new HttpError(400, "Password must be at least 6 characters.");
-      if (await User.findOne({ username })) throw new HttpError(409, "That username is taken.");
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
+      if (await User.findOne({ $or: [{ username }, ...(email ? [{ email }] : [])] })) throw new HttpError(409, "That username or email is already registered.");
       const u = await User.create({
         username,
+        email: email || undefined,
         displayName: clean(req.body.displayName, 60),
         passwordHash: await hashPassword(password),
         role,
@@ -366,6 +468,12 @@ module.exports = function buildRoutes(io) {
       const u = await User.findById(req.params.id);
       if (!u) throw new HttpError(404, "User not found.");
       if (req.body.displayName !== undefined) u.displayName = clean(req.body.displayName, 60);
+      if (req.body.email !== undefined) {
+        const email = clean(req.body.email, 254).toLowerCase();
+        if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, "Enter a valid email address.");
+        if (email && await User.exists({ email, _id: { $ne: u._id } })) throw new HttpError(409, "That email is already registered.");
+        u.email = email || undefined;
+      }
       if (req.body.role !== undefined) {
         const role = req.body.role === "admin" ? "admin" : "staff";
         if (String(u._id) === String(req.user._id) && role !== "admin") {

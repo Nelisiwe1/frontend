@@ -38,9 +38,12 @@ const ticketSchema = new mongoose.Schema(
 const userSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, unique: true, trim: true, lowercase: true },
+    email: { type: String, unique: true, sparse: true, trim: true, lowercase: true },
     displayName: { type: String, trim: true, default: "" },
     passwordHash: { type: String, required: true },
-    role: { type: String, enum: ["staff", "admin"], default: "staff" },
+    role: { type: String, enum: ["student", "staff", "admin"], default: "student" },
+    passwordResetTokenHash: { type: String, default: undefined },
+    passwordResetExpiresAt: { type: Date, default: undefined },
   },
   { timestamps: true }
 );
@@ -49,6 +52,7 @@ userSchema.methods.toPublic = function () {
   return {
     _id: this._id,
     username: this.username,
+    email: this.email,
     displayName: this.displayName || this.username,
     role: this.role,
   };

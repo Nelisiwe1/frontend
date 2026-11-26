@@ -321,7 +321,7 @@ function Counters() {
 // ---------------- Users ----------------
 function Users({ me }) {
   const { data: users, error: loadError, refresh } = useLiveData(() => api.get("/users").then((r) => r.data));
-  const [form, setForm] = useState({ username: "", displayName: "", password: "", role: "staff" });
+  const [form, setForm] = useState({ username: "", displayName: "", email: "", password: "", role: "staff" });
   const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
 
@@ -342,7 +342,7 @@ function Users({ me }) {
   const add = async (e) => {
     e.preventDefault();
     if (await run(() => api.post("/users", form), `Account "${form.username}" created.`)) {
-      setForm({ username: "", displayName: "", password: "", role: "staff" });
+      setForm({ username: "", displayName: "", email: "", password: "", role: "staff" });
     }
   };
 
@@ -436,6 +436,10 @@ function Users({ me }) {
               autoComplete="new-password"
               required
             />
+          </label>
+          <label>
+            Email for password recovery
+            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </label>
           <label>
             Role
